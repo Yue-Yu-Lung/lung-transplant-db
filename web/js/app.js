@@ -9,7 +9,7 @@
     daily_records: ['pod', 'record_date', 'condition', 'resp_support', 'pao2', 'fio2', 'pf_ratio', 'kdigo', 'crrt', 'tac_trough'],
   };
   const SORT = { pgd_assessments: (a, b) => TP.indexOf(a.timepoint) - TP.indexOf(b.timepoint), daily_records: (a, b) => (a.pod ?? 0) - (b.pod ?? 0) };
-  let user = null;
+  let user = null, booted = false;
 
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const h = (html) => { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstElementChild; };
@@ -333,7 +333,8 @@
       if (pw) { const { error } = await sb.auth.updateUser({ password: pw }); alert(error ? error.message : '密码已更新'); }
     }
     const u = session?.user || null;
-    if (u?.id === user?.id) return;
+    if (booted && u?.id === user?.id) return;
+    booted = true;
     if (u && !(await checkMember())) { user = null; await sb.auth.signOut(); return renderLogin(`账号 ${u.email} 尚未授权，请联系管理员。`); }
     user = u; route();
   });
