@@ -6,6 +6,8 @@ const gen = {
   'pgd_assessments.grade_auto': 'integer generated always as (ltx_pgd_grade(infiltrate, oxygen_mode, pao2, fio2, ecmo, ecmo_reason)) stored',
   'pgd_assessments.grade_final': "text generated always as (coalesce(grade_manual, ltx_pgd_grade(infiltrate, oxygen_mode, pao2, fio2, ecmo, ecmo_reason)::text)) stored",
   'daily_records.pf_ratio': 'numeric generated always as (ltx_pf(pao2, fio2)) stored',
+  'vent_events.pre_pf': 'numeric generated always as (ltx_pf(pre_pao2, pre_fio2)) stored',
+  'vent_events.post_pf': 'numeric generated always as (ltx_pf(post_pao2, post_fio2)) stored',
 };
 const esc = (s) => s.replace(/'/g, "''");
 let out = [require('fs').readFileSync(__dirname + '/../supabase/00_functions.sql', 'utf8')];

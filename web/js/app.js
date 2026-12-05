@@ -3,10 +3,13 @@
   const sb = supabase.createClient(C.SUPABASE_URL, C.SUPABASE_ANON_KEY);
   const app = document.getElementById('app');
   const TP = ['T0', 'T24', 'T48', 'T72'];
-  const TAB_ORDER = ['patients', 'pgd_assessments', 'daily_records', 'ecmo_runs', 'vent_events', 'bronchoscopies', 'micro_specimens', 'resistance_genes', 'anti_infectives', 'clinical_events', 'mdt_records'];
+  const TAB_ORDER = ['patients', 'pgd_assessments', 'daily_records', 'ecmo_runs', 'ecmo_daily', 'vent_events', 'bronchoscopies', 'imaging_records', 'micro_specimens', 'resistance_genes', 'anti_infectives', 'clinical_events', 'mdt_records'];
   const LIST_COLS = {
     pgd_assessments: ['timepoint', 'assess_time', 'infiltrate', 'oxygen_mode', 'pao2', 'fio2', 'ecmo', 'pf_ratio', 'grade_final'],
     daily_records: ['pod', 'record_date', 'condition', 'resp_support', 'pao2', 'fio2', 'pf_ratio', 'kdigo', 'crrt', 'tac_trough'],
+    ecmo_daily: ['record_date', 'pod', 'ecmo_day', 'mode', 'rpm', 'flow', 'fdo2', 'sweep', 'clot_trend'],
+    vent_events: ['event', 'event_time', 'sbt', 'sbt_method', 'pre_pf', 'post_support', 'post_pf', 'reason'],
+    mdt_records: ['topic', 'mdt_time', 'pod', 'form', 'host', 'conclusion'],
   };
   const SORT = { pgd_assessments: (a, b) => TP.indexOf(a.timepoint) - TP.indexOf(b.timepoint), daily_records: (a, b) => (a.pod ?? 0) - (b.pod ?? 0) };
   let user = null, booted = false;
@@ -92,13 +95,24 @@
   }
 
   function formHtml(t, row) {
-    let out = '<div class="grid">';
-    for (const f of S[t].fields) {
-      if (f.g) { out += `</div><h3>${esc(f.g)}</h3><div class="grid">`; continue; }
+    const fs = S[t].fields, ng = fs.filter((f) => f.g).length;
+    let out = fs[0]?.g ? '' : '<div class="grid">', gi = 0;
+    for (const f of fs) {
+      if (f.g) {
+        out += gi ? '</div></details>' : (fs[0]?.g ? '' : '</div>');
+        const filled = row && countFilled(t, fs, fs.indexOf(f));
+        out += `<details class="grp"${ng <= 6 || gi === 0 ? ' open' : ''}><summary>${esc(f.g)}${filled ? ` <span class="muted">（已填 ${filled}）</span>` : ''}</summary><div class="grid">`;
+        gi++; continue;
+      }
       const wide = f.t === 'longtext' || f.t === 'multi' ? ' wide' : '';
       out += `<div class="fld${wide}"><label>${esc(f.l)}${f.req ? ' *' : ''} ${f.u ? `<span class="u">${esc(f.u)}</span>` : ''}</label>${inputFor(f, row?.[f.k])}${f.help ? `<div class="muted">${esc(f.help)}</div>` : ''}</div>`;
     }
-    return out + '</div>';
+    return out + (gi ? '</div></details>' : '</div>') + (ng > 6 ? '<p class="muted">点击分组标题可展开/收起；不填的项目留空即可。</p>' : '');
+    function countFilled(_t, all, i) {
+      let n = 0;
+      for (let j = i + 1; j < all.length && !all[j].g; j++) { const v = row[all[j].k]; if (!all[j].computed && v != null && v !== '' && !(Array.isArray(v) && !v.length)) n++; }
+      return n;
+    }
   }
 
   function readForm(t, el) {

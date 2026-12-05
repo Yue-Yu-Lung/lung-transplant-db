@@ -52,3 +52,6 @@ tr.click:hover td { background: #f0f6ff; cursor: pointer; }
 .login { max-width: 420px; margin: 10vh auto; }
 .chartbox { max-width: 760px; }
 @media (max-width: 700px) { html { font-size: 16px; } main { padding: .8rem; } th, td { padding: .35rem; } }
+details.grp { border: 1px solid var(--bd); border-radius: 8px; padding: .3rem .8rem .6rem; margin: .6rem 0; background: rgba(255,255,255,.6); }
+details.grp > summary { cursor: pointer; font-weight: 600; color: var(--c2); padding: .3rem 0; }
+details.grp[open] > summary { border-bottom: 1px dashed var(--bd); margin-bottom: .5rem; }
