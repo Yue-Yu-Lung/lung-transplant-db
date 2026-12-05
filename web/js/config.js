@@ -1,4 +1,4 @@
 window.LTX_CONFIG = {
-  SUPABASE_URL: '__SUPABASE_URL__',
-  SUPABASE_ANON_KEY: '__SUPABASE_ANON_KEY__',
+  SUPABASE_URL: 'https://vbpawjirgjmjayswfatl.supabase.co',
+  SUPABASE_ANON_KEY: 'sb_publishable_AXWLNyOl5Sw0l5Hlce9VYg_ZTThUCkf',
 };

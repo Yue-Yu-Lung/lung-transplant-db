@@ -42,3 +42,9 @@ returns integer language sql immutable as $$
     when ltx_pf(pao2, fio2) >= 200 then 2
     else 3 end;
 $$;
+
+alter function ltx_touch() set search_path = public;
+alter function ltx_pf(numeric, numeric) set search_path = public;
+alter function ltx_pgd_grade(text, text, numeric, numeric, boolean, text) set search_path = public;
+revoke execute on function ltx_is_member() from public, anon;
+grant execute on function ltx_is_member() to authenticated;

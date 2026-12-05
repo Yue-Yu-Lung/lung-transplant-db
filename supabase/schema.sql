@@ -43,6 +43,12 @@ returns integer language sql immutable as $$
     else 3 end;
 $$;
 
+alter function ltx_touch() set search_path = public;
+alter function ltx_pf(numeric, numeric) set search_path = public;
+alter function ltx_pgd_grade(text, text, numeric, numeric, boolean, text) set search_path = public;
+revoke execute on function ltx_is_member() from public, anon;
+grant execute on function ltx_is_member() to authenticated;
+
 
 create table if not exists patients (
   id bigint generated always as identity primary key,
