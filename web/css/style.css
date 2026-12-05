@@ -55,3 +55,9 @@ tr.click:hover td { background: #f0f6ff; cursor: pointer; }
 details.grp { border: 1px solid var(--bd); border-radius: 8px; padding: .3rem .8rem .6rem; margin: .6rem 0; background: rgba(255,255,255,.6); }
 details.grp > summary { cursor: pointer; font-weight: 600; color: var(--c2); padding: .3rem 0; }
 details.grp[open] > summary { border-bottom: 1px dashed var(--bd); margin-bottom: .5rem; }
+.tabs.sticky { position: sticky; top: 0; z-index: 5; background: rgba(255,255,255,.96); padding: .5rem 0; margin: .6rem 0 0; border-bottom: 1px solid var(--bd); }
+.sec { margin-top: 1.6rem; scroll-margin-top: 4rem; }
+.sec > h2, .sec > .row > h2 { border-left: 4px solid var(--c); padding-left: .55rem; margin: 0 0 .6rem; }
+.sub { border: 1px solid var(--bd); border-radius: 8px; padding: .4rem .8rem .6rem; margin: .6rem 0; }
+.sub > h3 { margin: .3rem 0; }
+.tabs a.xall { border-style: dashed; color: var(--c2); }

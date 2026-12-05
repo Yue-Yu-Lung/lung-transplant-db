@@ -101,13 +101,13 @@
       if (f.g) {
         out += gi ? '</div></details>' : (fs[0]?.g ? '' : '</div>');
         const filled = row && countFilled(t, fs, fs.indexOf(f));
-        out += `<details class="grp"${ng <= 6 || gi === 0 ? ' open' : ''}><summary>${esc(f.g)}${filled ? ` <span class="muted">（已填 ${filled}）</span>` : ''}</summary><div class="grid">`;
+        out += `<details class="grp"${ng <= 8 || gi === 0 ? ' open' : ''}><summary>${esc(f.g)}${filled ? ` <span class="muted">（已填 ${filled}）</span>` : ''}</summary><div class="grid">`;
         gi++; continue;
       }
       const wide = f.t === 'longtext' || f.t === 'multi' ? ' wide' : '';
       out += `<div class="fld${wide}"><label>${esc(f.l)}${f.req ? ' *' : ''} ${f.u ? `<span class="u">${esc(f.u)}</span>` : ''}</label>${inputFor(f, row?.[f.k])}${f.help ? `<div class="muted">${esc(f.help)}</div>` : ''}</div>`;
     }
-    return out + (gi ? '</div></details>' : '</div>') + (ng > 6 ? '<p class="muted">点击分组标题可展开/收起；不填的项目留空即可。</p>' : '');
+    return out + (gi ? '</div></details>' : '</div>') + (ng > 8 ? '<p class="muted">点击分组标题可展开/收起；不填的项目留空即可。</p>' : '');
     function countFilled(_t, all, i) {
       let n = 0;
       for (let j = i + 1; j < all.length && !all[j].g; j++) { const v = row[all[j].k]; if (!all[j].computed && v != null && v !== '' && !(Array.isArray(v) && !v.length)) n++; }
@@ -115,7 +115,7 @@
     }
   }
 
-  function readForm(t, el) {
+  function readForm(t, el, loose = false) {
     const o = {};
     for (const f of fields(t)) {
       if (f.computed) continue;
@@ -132,7 +132,7 @@
         else if (f.t === 'datetime') v = new Date(s).toISOString();
         else v = s;
       }
-      if (f.req && v == null) throw new Error(`请填写：${f.l}`);
+      if (f.req && v == null && !loose) throw new Error(`请填写：${S[t].label} → ${f.l}`);
       o[f.k] = v;
     }
     return o;
@@ -172,7 +172,7 @@
   async function pagePatients(main) {
     main.innerHTML = `<div class="card"><div class="row"><h2 class="grow">患者列表</h2><input id="kw" placeholder="搜索研究编号/诊断" style="max-width:240px"><button id="add">新增患者</button></div><div class="msgbox"></div><div id="tbl" class="muted">加载中…</div></div>`;
     const card = main.querySelector('.card');
-    card.querySelector('#add').onclick = () => openModal('patients', null, null, () => pagePatients(main));
+    card.querySelector('#add').onclick = () => (location.hash = '#/new');
     try {
       const [pts, pgd] = await Promise.all([
         q(sb.from('patients').select('id,study_id,sex,age,diagnosis,tx_date,tx_type,intraop_support,discharge_date,death_date').order('tx_date', { ascending: false })),
@@ -186,48 +186,86 @@
         card.querySelector('#tbl').innerHTML = rows.length ? `<div style="overflow:auto"><table><thead><tr><th>研究编号</th><th>性别</th><th>年龄</th><th>诊断</th><th>手术日期</th><th>术式</th><th>术中支持</th>${TP.map((t) => `<th>PGD ${t}</th>`).join('')}<th>转归</th></tr></thead><tbody>
           ${rows.map((p) => `<tr class="click" data-id="${p.id}"><td><b>${esc(p.study_id)}</b></td><td>${esc(p.sex)}</td><td>${esc(p.age)}</td><td>${esc(p.diagnosis)}</td><td>${esc(p.tx_date)}</td><td>${esc(p.tx_type)}</td><td>${esc(p.intraop_support)}</td>${TP.map((t) => `<td>${gradeBadge(g[p.id]?.[t])}</td>`).join('')}<td>${p.death_date ? `死亡 ${esc(p.death_date)}` : p.discharge_date ? `出院 ${esc(p.discharge_date)}` : '在院'}</td></tr>`).join('')}
           </tbody></table></div><p class="muted">共 ${rows.length} 例</p>` : '<p class="muted">暂无患者。点击“新增患者”开始录入。</p>';
-        card.querySelectorAll('tr[data-id]').forEach((tr) => (tr.onclick = () => (location.hash = `#/p/${tr.dataset.id}/patients`)));
+        card.querySelectorAll('tr[data-id]').forEach((tr) => (tr.onclick = () => (location.hash = `#/p/${tr.dataset.id}`)));
       };
       card.querySelector('#kw').oninput = draw;
       draw();
     } catch (e) { flash(card, errText(e)); card.querySelector('#tbl').textContent = ''; }
   }
 
-  // ---------- 患者详情 ----------
-  async function pagePatient(main, id, tab) {
-    tab = S[tab] ? tab : 'patients';
+  // ---------- 患者录入/详情：全部表单同页 ----------
+  const secId = (t) => `sec_${t}`;
+  const navHtml = () => `<div class="tabs sticky">${TAB_ORDER.map((t) => `<a href="javascript:void 0" data-go="${t}">${esc(S[t].label)}</a>`).join('')}<a href="javascript:void 0" data-all="1" class="xall">全部展开</a><a href="javascript:void 0" data-all="0" class="xall">全部收起</a></div>`;
+  const bindNav = (root) => root.querySelectorAll('[data-go]').forEach((a) => (a.onclick = () => root.querySelector('#' + secId(a.dataset.go))?.scrollIntoView({ behavior: 'smooth', block: 'start' })),
+    root.querySelectorAll('[data-all]').forEach((a) => (a.onclick = () => root.querySelectorAll('details.grp').forEach((d) => (d.open = a.dataset.all === '1')))));
+  const PGD_NOTE = '<p class="muted">PGD 按 ISHLT 2016 自动分级：无浸润影=0级；鼻导管或 FiO₂&lt;30%=1级；P/F&gt;300=1级，200–300=2级，&lt;200=3级；因低氧使用 ECMO=3级；单纯循环支持 ECMO 不分级。可在“人工修正”中覆盖。FiO₂ 可填 % 或小数。</p>';
+
+  function pageNew(main) {
+    const blanks = (t) => (t === 'pgd_assessments' ? TP.map((tp) => ({ timepoint: tp })) : [null]);
+    main.innerHTML = `<div class="card"><div class="row"><a href="#/patients">← 患者列表</a><h2 class="grow" style="margin:0">新增患者</h2><button data-save>保存全部</button></div>
+      ${navHtml()}<div class="msgbox"></div>
+      ${TAB_ORDER.map((t) => `<section id="${secId(t)}" class="sec"><h2>${esc(S[t].label)}${t === 'patients' ? ' <span class="muted">（研究编号、手术日期必填）</span>' : ''}</h2>
+        ${blanks(t).map((r) => `<div class="sub" data-t="${t}">${r ? `<h3>${esc(r.timepoint)}</h3>` : ''}${formHtml(t, r)}</div>`).join('')}
+        ${t === 'pgd_assessments' ? PGD_NOTE : ''}</section>`).join('')}
+      <div class="row" style="margin-top:1rem"><button data-save>保存全部</button><span class="muted">没填的部分不会保存；以后可在患者详情页继续补充。</span></div></div>`;
+    const card = main.querySelector('.card');
+    bindNav(card);
+    const btns = card.querySelectorAll('[data-save]');
+    btns.forEach((b) => (b.onclick = async () => {
+      btns.forEach((x) => (x.disabled = true));
+      try {
+        const pv = readForm('patients', card.querySelector('.sub[data-t="patients"]'));
+        const jobs = [];
+        for (const el of card.querySelectorAll('.sub[data-t]')) {
+          const t = el.dataset.t;
+          if (t === 'patients') continue;
+          const loose = readForm(t, el, true);
+          if (!Object.entries(loose).some(([k, v]) => v != null && !(t === 'pgd_assessments' && k === 'timepoint'))) continue;
+          jobs.push([t, readForm(t, el)]);
+        }
+        const p = (await q(sb.from('patients').insert(pv).select('id')))[0];
+        const failed = [];
+        for (const [t, v] of jobs) { try { await q(sb.from(t).insert({ ...v, patient_id: p.id })); } catch (err) { failed.push(`${S[t].label}：${errText(err)}`); } }
+        if (failed.length) alert('患者已保存，但以下部分未保存成功：\n' + failed.join('\n'));
+        location.hash = `#/p/${p.id}`;
+      } catch (err) { flash(card, errText(err)); btns.forEach((x) => (x.disabled = false)); card.scrollIntoView(); }
+    }));
+  }
+
+  async function pagePatient(main, id, focus) {
     main.innerHTML = `<div class="card"><div class="msgbox"></div><div id="hd" class="muted">加载中…</div></div>`;
     const card = main.querySelector('.card');
-    let p;
-    try { p = (await q(sb.from('patients').select('*').eq('id', id)))[0]; } catch (e) { return flash(card, errText(e)); }
+    const kids = TAB_ORDER.filter((t) => t !== 'patients');
+    let p, data;
+    try {
+      [p, ...data] = await Promise.all([q(sb.from('patients').select('*').eq('id', id)).then((r) => r[0]), ...kids.map((t) => q(sb.from(t).select('*').eq('patient_id', id).order('id')))]);
+    } catch (e) { return flash(card, errText(e)); }
     if (!p) return flash(card, '未找到该患者');
+    const rows = Object.fromEntries(kids.map((t, i) => [t, SORT[t] ? data[i].sort(SORT[t]) : data[i]]));
+    const reload = (t) => pagePatient(main, id, t);
+    const section = (t) => {
+      const rs = rows[t];
+      const cols = (LIST_COLS[t] || fields(t).filter((f) => f.t !== 'longtext').slice(0, 7).map((f) => f.k)).map((k) => fdef(t, k)).filter(Boolean);
+      return `<section id="${secId(t)}" class="sec"><div class="row"><h2 class="grow">${esc(S[t].label)} <span class="muted">${rs.length} 条</span></h2><button class="ghost" data-add="${t}">新增${esc(S[t].label)}</button></div>
+        ${rs.length ? `<div style="overflow:auto"><table><thead><tr>${cols.map((f) => `<th>${esc(f.l)}</th>`).join('')}</tr></thead><tbody>${rs.map((r, i) => `<tr class="click" data-t="${t}" data-i="${i}">${cols.map((f) => `<td>${fmt(f, r[f.k])}</td>`).join('')}</tr>`).join('')}</tbody></table></div><p class="muted">点击行查看/编辑全部内容</p>` : '<p class="muted">暂无记录</p>'}
+        ${t === 'pgd_assessments' ? PGD_NOTE : ''}</section>`;
+    };
     card.innerHTML = `<div class="row"><a href="#/patients">← 患者列表</a><h2 class="grow" style="margin:0">${esc(p.study_id)} <span class="muted">${esc(p.sex ?? '')} ${p.age ? p.age + '岁' : ''} ${esc(p.tx_type ?? '')} ${esc(p.tx_date ?? '')}</span></h2></div>
-      <div class="tabs" style="margin-top:.8rem">${TAB_ORDER.map((t) => `<a href="#/p/${id}/${t}" class="${t === tab ? 'on' : ''}">${esc(S[t].label)}</a>`).join('')}</div>
-      <div class="msgbox"></div><div id="body" class="muted">加载中…</div>`;
-    const body = card.querySelector('#body');
-    if (tab === 'patients') {
-      body.className = '';
-      body.innerHTML = formHtml('patients', p) + `<div class="row" style="margin-top:1rem"><button id="sv">保存</button><span class="grow"></span><button class="danger" id="del">删除患者</button></div>`;
-      body.querySelector('#sv').onclick = async () => {
-        try { await q(sb.from('patients').update(readForm('patients', body)).eq('id', id)); flash(card, '已保存', 'ok'); } catch (e) { flash(card, errText(e)); }
-      };
-      body.querySelector('#del').onclick = async () => {
-        if (!confirm('删除该患者及其全部记录？此操作不可恢复。')) return;
-        try { await q(sb.from('patients').delete().eq('id', id)); location.hash = '#/patients'; } catch (e) { flash(card, errText(e)); }
-      };
-      return;
-    }
-    const reload = () => pagePatient(main, id, tab);
-    let rows;
-    try { rows = await q(sb.from(tab).select('*').eq('patient_id', id).order('id')); } catch (e) { return flash(card, errText(e)); }
-    if (SORT[tab]) rows.sort(SORT[tab]);
-    const cols = (LIST_COLS[tab] || fields(tab).filter((f) => f.t !== 'longtext').slice(0, 7).map((f) => f.k)).map((k) => fdef(tab, k)).filter(Boolean);
-    body.className = '';
-    body.innerHTML = `<div class="row" style="margin-bottom:.6rem"><span class="grow muted">${rows.length} 条记录（点击行编辑）</span><button id="add">新增${esc(S[tab].label)}</button></div>
-      ${rows.length ? `<div style="overflow:auto"><table><thead><tr>${cols.map((f) => `<th>${esc(f.l)}</th>`).join('')}</tr></thead><tbody>${rows.map((r, i) => `<tr class="click" data-i="${i}">${cols.map((f) => `<td>${fmt(f, r[f.k])}</td>`).join('')}</tr>`).join('')}</tbody></table></div>` : ''}
-      ${tab === 'pgd_assessments' ? '<p class="muted">PGD 按 ISHLT 2016 自动分级：无浸润影=0级；鼻导管或 FiO₂&lt;30%=1级；P/F&gt;300=1级，200–300=2级，&lt;200=3级；因低氧使用 ECMO=3级；单纯循环支持 ECMO 不分级。可在“人工修正”中覆盖。FiO₂ 可填 % 或小数。</p>' : ''}`;
-    body.querySelector('#add').onclick = () => openModal(tab, null, id, reload);
-    body.querySelectorAll('tr[data-i]').forEach((tr) => (tr.onclick = () => openModal(tab, rows[+tr.dataset.i], id, reload)));
+      ${navHtml()}<div class="msgbox"></div>
+      <section id="${secId('patients')}" class="sec"><h2>${esc(S.patients.label)}</h2><div id="pform">${formHtml('patients', p)}</div>
+        <div class="row" style="margin-top:1rem"><button id="sv">保存基本信息</button><span class="grow"></span><button class="danger" id="del">删除患者</button></div></section>
+      ${kids.map(section).join('')}`;
+    bindNav(card);
+    card.querySelector('#sv').onclick = async () => {
+      try { await q(sb.from('patients').update(readForm('patients', card.querySelector('#pform'))).eq('id', id)); flash(card, '已保存', 'ok'); card.scrollIntoView(); } catch (e) { flash(card, errText(e)); card.scrollIntoView(); }
+    };
+    card.querySelector('#del').onclick = async () => {
+      if (!confirm('删除该患者及其全部记录？此操作不可恢复。')) return;
+      try { await q(sb.from('patients').delete().eq('id', id)); location.hash = '#/patients'; } catch (e) { flash(card, errText(e)); }
+    };
+    card.querySelectorAll('[data-add]').forEach((b) => (b.onclick = () => openModal(b.dataset.add, null, id, () => reload(b.dataset.add))));
+    card.querySelectorAll('tr[data-t]').forEach((tr) => (tr.onclick = () => openModal(tr.dataset.t, rows[tr.dataset.t][+tr.dataset.i], id, () => reload(tr.dataset.t))));
+    if (focus && focus !== 'patients') card.querySelector('#' + secId(focus))?.scrollIntoView({ block: 'start' });
   }
 
   // ---------- 统计 ----------
@@ -331,8 +369,9 @@
     if (!user) return renderLogin();
     const parts = location.hash.replace(/^#\/?/, '').split('/');
     const page = parts[0] || 'patients';
-    const main = renderShell(page === 'p' ? 'patients' : page);
+    const main = renderShell(page === 'p' || page === 'new' ? 'patients' : page);
     if (page === 'p') return pagePatient(main, parts[1], parts[2]);
+    if (page === 'new') return pageNew(main);
     if (page === 'stats') return pageStats(main);
     if (page === 'export') return pageExport(main);
     return pagePatients(main);
