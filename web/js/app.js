@@ -189,9 +189,10 @@
     if (!p) return flash(card, '未找到该患者');
     card.innerHTML = `<div class="row"><a href="#/patients">← 患者列表</a><h2 class="grow" style="margin:0">${esc(p.study_id)} <span class="muted">${esc(p.sex ?? '')} ${p.age ? p.age + '岁' : ''} ${esc(p.tx_type ?? '')} ${esc(p.tx_date ?? '')}</span></h2></div>
       <div class="tabs" style="margin-top:.8rem">${TAB_ORDER.map((t) => `<a href="#/p/${id}/${t}" class="${t === tab ? 'on' : ''}">${esc(S[t].label)}</a>`).join('')}</div>
-      <div class="msgbox"></div><div id="body"></div>`;
+      <div class="msgbox"></div><div id="body" class="muted">加载中…</div>`;
     const body = card.querySelector('#body');
     if (tab === 'patients') {
+      body.className = '';
       body.innerHTML = formHtml('patients', p) + `<div class="row" style="margin-top:1rem"><button id="sv">保存</button><span class="grow"></span><button class="danger" id="del">删除患者</button></div>`;
       body.querySelector('#sv').onclick = async () => {
         try { await q(sb.from('patients').update(readForm('patients', body)).eq('id', id)); flash(card, '已保存', 'ok'); } catch (e) { flash(card, errText(e)); }
@@ -207,6 +208,7 @@
     try { rows = await q(sb.from(tab).select('*').eq('patient_id', id).order('id')); } catch (e) { return flash(card, errText(e)); }
     if (SORT[tab]) rows.sort(SORT[tab]);
     const cols = (LIST_COLS[tab] || fields(tab).filter((f) => f.t !== 'longtext').slice(0, 7).map((f) => f.k)).map((k) => fdef(tab, k)).filter(Boolean);
+    body.className = '';
     body.innerHTML = `<div class="row" style="margin-bottom:.6rem"><span class="grow muted">${rows.length} 条记录（点击行编辑）</span><button id="add">新增${esc(S[tab].label)}</button></div>
       ${rows.length ? `<div style="overflow:auto"><table><thead><tr>${cols.map((f) => `<th>${esc(f.l)}</th>`).join('')}</tr></thead><tbody>${rows.map((r, i) => `<tr class="click" data-i="${i}">${cols.map((f) => `<td>${fmt(f, r[f.k])}</td>`).join('')}</tr>`).join('')}</tbody></table></div>` : ''}
       ${tab === 'pgd_assessments' ? '<p class="muted">PGD 按 ISHLT 2016 自动分级：无浸润影=0级；鼻导管或 FiO₂&lt;30%=1级；P/F&gt;300=1级，200–300=2级，&lt;200=3级；因低氧使用 ECMO=3级；单纯循环支持 ECMO 不分级。可在“人工修正”中覆盖。FiO₂ 可填 % 或小数。</p>' : ''}`;
@@ -327,7 +329,7 @@
     return !error && data === true;
   }
 
-  sb.auth.onAuthStateChange(async (ev, session) => {
+  async function onAuth(ev, session) {
     if (ev === 'PASSWORD_RECOVERY') {
       const pw = prompt('请输入新密码（至少 8 位）');
       if (pw) { const { error } = await sb.auth.updateUser({ password: pw }); alert(error ? error.message : '密码已更新'); }
@@ -337,6 +339,8 @@
     booted = true;
     if (u && !(await checkMember())) { user = null; await sb.auth.signOut(); return renderLogin(`账号 ${u.email} 尚未授权，请联系管理员。`); }
     user = u; route();
-  });
+  }
+  // supabase-js 回调内不能直接 await 其他请求（会死锁），延后执行
+  sb.auth.onAuthStateChange((ev, session) => { setTimeout(() => onAuth(ev, session), 0); });
   window.addEventListener('hashchange', route);
 })();
